@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grid Search vs Random Search · Optimización de hiperparámetros</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F3F4F7;
+    --paper-deep:#E9EBF0;
+    --ink:#12141C;
+    --ink-soft:#454A57;
+    --line:#D6D9E1;
+    --grid:#1D4ED8;
+    --grid-soft:#DCE5FB;
+    --random:#DB2777;
+    --random-soft:#FBDDEC;
+    --hybrid:#059669;
+    --hybrid-soft:#DAF0E7;
+    --card:#FFFFFF;
+    --code-bg:#12141C;
+    --code-text:#E7E9EF;
+    --radius:14px;
+  }
+
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Source Serif 4', Georgia, serif;
+    line-height:1.65;
+    font-size:17px;
+  }
+
+  h1,h2,h3,.mono,.eyebrow,.tag,button,.axis-label,.panel-title,.step-num,.th-cell{
+    font-family:'Space Grotesk', sans-serif;
+  }
+
+  code, pre, .code-block, .mono-num{
+    font-family:'JetBrains Mono', monospace;
+  }
+
+  .wrap{max-width:920px;margin:0 auto;padding:0 28px;}
+
+  /* subtle graph-paper texture, only near the top — used deliberately since the whole subject is literally about a grid */
+  .bg-grid{
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 34px 34px;
+    -webkit-mask-image: linear-gradient(to bottom, black, transparent 92%);
+            mask-image: linear-gradient(to bottom, black, transparent 92%);
+  }
+
+  header{
+    padding:72px 0 34px;
+  }
+
+  .eyebrow{
+    font-size:13px;
+    font-weight:600;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-bottom:18px;
+  }
+  .eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--grid);box-shadow:14px 0 0 var(--random);}
+
+  h1{
+    font-size:clamp(34px,5.2vw,54px);
+    line-height:1.06;
+    margin:0 0 18px;
+    letter-spacing:-.01em;
+  }
+  h1 span.g{color:var(--grid);}
+  h1 span.r{color:var(--random);}
+
+  .subtitle{
+    font-size:19px;
+    color:var(--ink-soft);
+    max-width:640px;
+    margin:0;
+  }
+
+  /* ---- Hero visual ---- */
+  .hero-figure{
+    margin:44px 0 12px;
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:20px 20px 8px;
+  }
+  .hero-figure svg{width:100%;height:auto;display:block;}
+  .hero-caption{
+    font-family:'Space Grotesk', sans-serif;
+    font-size:14px;
+    color:var(--ink-soft);
+    text-align:center;
+    padding:14px 6px 22px;
+    max-width:680px;
+    margin:0 auto;
+  }
+
+  .pt-grid{fill:var(--grid);}
+  .pt-random{fill:var(--random);}
+  .proj-grid{stroke:var(--grid);stroke-opacity:.35;}
+  .proj-random{stroke:var(--random);stroke-opacity:.35;}
+
+  @keyframes riseIn{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);} }
+  .anim{opacity:0; animation:riseIn .5s ease forwards;}
+  @media (prefers-reduced-motion: reduce){ .anim{animation:none; opacity:1;} }
+
+  section{padding:44px 0;border-top:1px solid var(--line);}
+  section:first-of-type{border-top:none;}
+
+  h2{
+    font-size:28px;
+    margin:0 0 6px;
+    letter-spacing:-.01em;
+  }
+  .section-kicker{
+    font-size:13px;
+    font-weight:600;
+    color:var(--ink-soft);
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    margin:0 0 6px;
+  }
+  h2 + p.lede{color:var(--ink-soft);margin-top:12px;font-size:18px;max-width:680px;}
+
+  /* Parameter vs hyperparameter cards */
+  .card-row{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:26px;}
+  .card{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:22px 24px;
+  }
+  .card h3{margin:0 0 8px;font-size:18px;}
+  .card p{margin:0 0 14px;color:var(--ink-soft);font-size:16px;}
+  .taglist{display:flex;flex-wrap:wrap;gap:8px;}
+  .tag{
+    font-size:12.5px;
+    font-weight:500;
+    background:var(--paper-deep);
+    border:1px solid var(--line);
+    padding:5px 10px;
+    border-radius:999px;
+    color:var(--ink);
+  }
+
+  /* Method blocks */
+  .method{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:30px 30px 26px;
+    margin-top:22px;
+  }
+  .method.grid-m{border-top:4px solid var(--grid);}
+  .method.random-m{border-top:4px solid var(--random);}
+
+  .panel-title{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    font-weight:700;
+    font-size:14px;
+    letter-spacing:.05em;
+    padding:5px 12px;
+    border-radius:999px;
+    margin-bottom:14px;
+  }
+  .panel-title.g{background:var(--grid-soft);color:var(--grid);}
+  .panel-title.r{background:var(--random-soft);color:var(--random);}
+
+  .steps{list-style:none;margin:20px 0;padding:0;counter-reset:step;display:grid;gap:12px;}
+  .steps li{
+    display:grid;
+    grid-template-columns:34px 1fr;
+    gap:12px;
+    align-items:start;
+  }
+  .step-num{
+    width:34px;height:34px;border-radius:9px;
+    display:flex;align-items:center;justify-content:center;
+    font-weight:700;font-size:14px;
+    background:var(--paper-deep);color:var(--ink);
+  }
+  .grid-m .step-num{background:var(--grid-soft);color:var(--grid);}
+  .random-m .step-num{background:var(--random-soft);color:var(--random);}
+  .steps b{display:block;font-family:'Space Grotesk',sans-serif;font-size:15.5px;}
+  .steps span{color:var(--ink-soft);font-size:15.5px;}
+
+  .pros-cons{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:22px 0 6px;}
+  .pc-col h4{
+    font-family:'Space Grotesk',sans-serif;
+    font-size:13px;letter-spacing:.05em;text-transform:uppercase;
+    margin:0 0 10px;color:var(--ink-soft);
+  }
+  .pc-col ul{margin:0;padding-left:18px;color:var(--ink-soft);font-size:15.5px;}
+  .pc-col li{margin-bottom:7px;}
+
+  .code-block{
+    background:var(--code-bg);
+    color:var(--code-text);
+    border-radius:10px;
+    padding:20px 22px;
+    font-size:13.5px;
+    line-height:1.6;
+    overflow-x:auto;
+    margin-top:22px;
+  }
+  .code-block .c{color:#8B93A7;}
+  .code-block .k{color:#7DA6FF;}
+  .code-block .s{color:#F2C94C;}
+  .code-note{
+    font-family:'Space Grotesk',sans-serif;
+    font-size:13.5px;
+    color:var(--ink-soft);
+    margin-top:10px;
+  }
+
+  .callout{
+    margin-top:20px;
+    padding:16px 18px;
+    border-radius:10px;
+    font-size:15px;
+    background:var(--paper-deep);
+    border:1px dashed var(--line);
+    color:var(--ink-soft);
+  }
+
+  /* Comparison table */
+  table{width:100%;border-collapse:collapse;margin-top:22px;font-size:15.5px;}
+  .th-cell{
+    text-align:left;
+    font-size:12.5px;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    padding:10px 14px;
+    border-bottom:2px solid var(--ink);
+  }
+  td{padding:14px;border-bottom:1px solid var(--line);vertical-align:top;}
+  td:first-child{color:var(--ink-soft);font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:600;white-space:nowrap;}
+  td.g{color:var(--grid);}
+  td.r{color:var(--random);}
+
+  /* Hybrid */
+  .hybrid-flow{
+    display:grid;
+    grid-template-columns:1fr auto 1fr;
+    align-items:center;
+    gap:16px;
+    margin:26px 0 10px;
+  }
+  .phase{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-left:4px solid var(--hybrid);
+    border-radius:10px;
+    padding:18px 20px;
+  }
+  .phase .eyebrow{margin-bottom:8px;color:var(--hybrid);}
+  .phase .eyebrow .dot{background:var(--hybrid);box-shadow:none;}
+  .phase h4{margin:0 0 6px;font-family:'Space Grotesk',sans-serif;font-size:16px;}
+  .phase p{margin:0;color:var(--ink-soft);font-size:15px;}
+  .arrow{font-size:22px;color:var(--hybrid);}
+
+  .conclusion{
+    background:var(--ink);
+    color:#F3F4F7;
+    border-radius:var(--radius);
+    padding:32px 34px;
+    margin-top:8px;
+  }
+  .conclusion .section-kicker{color:#9AA3B5;}
+  .conclusion h2{color:#fff;}
+  .conclusion p{color:#C7CCD8;font-size:17px;max-width:700px;}
+  .conclusion .aside{
+    margin-top:16px;
+    font-size:14.5px;
+    color:#9AA3B5;
+    border-top:1px solid #2B2F3D;
+    padding-top:14px;
+  }
+
+  footer{
+    padding:36px 0 60px;
+    font-size:14px;
+    color:var(--ink-soft);
+    display:flex;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:10px;
+  }
+  footer a{color:var(--ink-soft);}
+
+  @media (max-width:720px){
+    .card-row, .pros-cons{grid-template-columns:1fr;}
+    .hybrid-flow{grid-template-columns:1fr;}
+    .arrow{transform:rotate(90deg);justify-self:center;}
+    header{padding:48px 0 24px;}
+  }
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow"><span class="dot"></span> scikit-learn · optimización de hiperparámetros</div>
+    <h1><span class="g">Grid</span> Search vs <span class="r">Random</span> Search</h1>
+    <p class="subtitle">Dos formas de recorrer el espacio de hiperparámetros de un modelo: una lo barre casilla por casilla, la otra lo explora al azar. Aquí está la diferencia, cuándo conviene cada una y cómo se usan en <code>scikit-learn</code>.</p>
+  </header>
+</div>
+
+
+<div class="wrap">
+
+  <!-- HERO VISUAL -->
+  <figure class="hero-figure">
+    <svg viewBox="0 0 800 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Comparación entre Grid Search y Random Search sobre dos hiperparámetros, uno importante y otro sin efecto en el rendimiento">
+      <text x="190" y="20" text-anchor="middle" class="panel-title-svg" fill="#1D4ED8" font-weight="700" font-size="13" font-family="Space Grotesk, sans-serif" letter-spacing="1">GRID SEARCH</text>
+      <text x="590" y="20" text-anchor="middle" fill="#DB2777" font-weight="700" font-size="13" font-family="Space Grotesk, sans-serif" letter-spacing="1">RANDOM SEARCH</text>
+
+      <!-- axes left -->
+      <line x1="60" y1="30" x2="60" y2="260" stroke="#D6D9E1" stroke-width="1.5"/>
+      <line x1="60" y1="260" x2="320" y2="260" stroke="#D6D9E1" stroke-width="1.5"/>
+      <!-- axes right -->
+      <line x1="460" y1="30" x2="460" y2="260" stroke="#D6D9E1" stroke-width="1.5"/>
+      <line x1="460" y1="260" x2="720" y2="260" stroke="#D6D9E1" stroke-width="1.5"/>
+
+      <!-- grid projections (3 unique x positions) -->
+      <g class="anim" style="animation-delay:.05s">
+        <line x1="90" y1="30" x2="90" y2="260" class="proj-grid" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="190" y1="30" x2="190" y2="260" class="proj-grid" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="290" y1="30" x2="290" y2="260" class="proj-grid" stroke-width="1" stroke-dasharray="3 3"/>
+      </g>
+
+      <!-- random projections (9 unique x positions) -->
+      <g class="anim" style="animation-delay:.05s">
+        <line x1="505" y1="30" x2="505" y2="260" class="proj-random" stroke-width="1" stroke-dasharray="2 3"/>
+        <line x1="525" y1="30" x2="525" y2="260" class="proj-random" stroke-width="1" stroke-dasharray="2 3"/>
+        <line x1="560" y1="30" x2="560" y2="260" class="proj-random" stroke-width="1" stroke-dasharray="2 3"/>
+        <line x1="590" y1="30" x2="590" y2="260" class="proj-random" stroke-width="1" stroke-dasharray="2 3"/>
+        <line x1="610" y1="30" x2="610" y2="260" class="proj-random" stroke-width="1" stroke-dasharray="2 3"/>
+        <line x1="630" y1="30" x2="630" y2="260" class="proj-random" stroke-width="1" stroke-dasharray="2 3"/>
+        <line x1="650" y1="30" x2="650" y2="260" class="proj-random" stroke-width="1" stroke-dasharray="2 3"/>
+        <line x1="670" y1="30" x2="670" y2="260" class="proj-random" stroke-width="1" stroke-dasharray="2 3"/>
+        <line x1="690" y1="30" x2="690" y2="260" class="proj-random" stroke-width="1" stroke-dasharray="2 3"/>
+      </g>
+
+      <!-- grid points, 3x3 -->
+      <g>
+        <circle cx="90" cy="50" r="6" class="pt-grid anim" style="animation-delay:.10s"/>
+        <circle cx="190" cy="50" r="6" class="pt-grid anim" style="animation-delay:.14s"/>
+        <circle cx="290" cy="50" r="6" class="pt-grid anim" style="animation-delay:.18s"/>
+        <circle cx="90" cy="145" r="6" class="pt-grid anim" style="animation-delay:.22s"/>
+        <circle cx="190" cy="145" r="6" class="pt-grid anim" style="animation-delay:.26s"/>
+        <circle cx="290" cy="145" r="6" class="pt-grid anim" style="animation-delay:.30s"/>
+        <circle cx="90" cy="240" r="6" class="pt-grid anim" style="animation-delay:.34s"/>
+        <circle cx="190" cy="240" r="6" class="pt-grid anim" style="animation-delay:.38s"/>
+        <circle cx="290" cy="240" r="6" class="pt-grid anim" style="animation-delay:.42s"/>
+      </g>
+
+      <!-- random points, scattered but individually delayed -->
+      <g>
+        <circle cx="505" cy="205" r="6" class="pt-random anim" style="animation-delay:.44s"/>
+        <circle cx="525" cy="60"  r="6" class="pt-random anim" style="animation-delay:.12s"/>
+        <circle cx="560" cy="150" r="6" class="pt-random anim" style="animation-delay:.28s"/>
+        <circle cx="590" cy="220" r="6" class="pt-random anim" style="animation-delay:.08s"/>
+        <circle cx="610" cy="90"  r="6" class="pt-random anim" style="animation-delay:.36s"/>
+        <circle cx="630" cy="170" r="6" class="pt-random anim" style="animation-delay:.20s"/>
+        <circle cx="650" cy="45"  r="6" class="pt-random anim" style="animation-delay:.40s"/>
+        <circle cx="670" cy="230" r="6" class="pt-random anim" style="animation-delay:.16s"/>
+        <circle cx="690" cy="120" r="6" class="pt-random anim" style="animation-delay:.32s"/>
+      </g>
+
+      <!-- performance curves -->
+      <g class="anim" style="animation-delay:.5s">
+        <path d="M60,378 C110,378 128,306 150,300 C172,306 200,355 230,368 C260,375 290,378 320,379" fill="none" stroke="#12141C" stroke-width="1.6" stroke-opacity=".55"/>
+        <path d="M460,378 C510,378 528,306 550,300 C572,306 600,355 630,368 C660,375 690,378 720,379" fill="none" stroke="#12141C" stroke-width="1.6" stroke-opacity=".55"/>
+      </g>
+      <!-- grid ticks on curve -->
+      <circle cx="90" cy="378" r="3.5" fill="#1D4ED8"/>
+      <circle cx="190" cy="371" r="3.5" fill="#1D4ED8"/>
+      <circle cx="290" cy="379" r="3.5" fill="#1D4ED8"/>
+      <!-- random ticks on curve -->
+      <circle cx="505" cy="372" r="3.5" fill="#DB2777"/>
+      <circle cx="525" cy="335" r="3.5" fill="#DB2777"/>
+      <circle cx="560" cy="303" r="3.5" fill="#DB2777"/>
+      <circle cx="590" cy="358" r="3.5" fill="#DB2777"/>
+      <circle cx="610" cy="373" r="3.5" fill="#DB2777"/>
+      <circle cx="630" cy="376" r="3.5" fill="#DB2777"/>
+      <circle cx="650" cy="378" r="3.5" fill="#DB2777"/>
+      <circle cx="670" cy="379" r="3.5" fill="#DB2777"/>
+      <circle cx="690" cy="376" r="3.5" fill="#DB2777"/>
+
+      <!-- axis labels -->
+      <text x="190" y="400" text-anchor="middle" font-size="12" fill="#454A57" font-family="Space Grotesk, sans-serif">parámetro importante →</text>
+      <text x="590" y="400" text-anchor="middle" font-size="12" fill="#454A57" font-family="Space Grotesk, sans-serif">parámetro importante →</text>
+      <text x="22" y="145" text-anchor="middle" font-size="12" fill="#454A57" font-family="Space Grotesk, sans-serif" transform="rotate(-90 22 145)">parámetro sin efecto</text>
+      <text x="422" y="145" text-anchor="middle" font-size="12" fill="#454A57" font-family="Space Grotesk, sans-serif" transform="rotate(-90 422 145)">parámetro sin efecto</text>
+
+      <text x="190" y="415" text-anchor="middle" font-size="12.5" fill="#1D4ED8" font-weight="600" font-family="Space Grotesk, sans-serif">3 valores distintos evaluados</text>
+      <text x="590" y="415" text-anchor="middle" font-size="12.5" fill="#DB2777" font-weight="600" font-family="Space Grotesk, sans-serif">9 valores distintos evaluados</text>
+    </svg>
+    <figcaption class="hero-caption">
+      Con el mismo presupuesto de 9 evaluaciones, Grid Search sólo prueba 3 valores únicos del parámetro que realmente importa, porque los repite en cada fila de la rejilla. Random Search prueba 9 valores distintos y tiene más posibilidades de acercarse al pico real de rendimiento — la idea central detrás de la propuesta de Bergstra y Bengio (2012).
+    </figcaption>
+  </figure>
+
+  <!-- INTRO -->
+  <section>
+    <p class="lede" style="margin-top:0;">
+      Entrenar un modelo y obtener un 85% de acierto suele ser sólo el punto de partida. Ese margen extra de rendimiento —a veces sólo un 3-5%— es a menudo lo que separa un modelo mediocre de uno realmente competitivo, y casi siempre depende de cómo se ajustan sus hiperparámetros. Grid Search y Random Search son los dos métodos clásicos para hacerlo de forma sistemática, antes de pasar a alternativas más sofisticadas como la optimización bayesiana.
+    </p>
+  </section>
+
+  <!-- PARAMS VS HYPERPARAMS -->
+  <section>
+    <p class="section-kicker">Punto de partida</p>
+    <h2>Parámetros vs. hiperparámetros</h2>
+    <p class="lede">Antes de comparar los dos métodos conviene tener clara la diferencia entre lo que el modelo aprende solo y lo que el modelo aprende con ayuda.</p>
+    <div class="card-row">
+      <div class="card">
+        <h3>Parámetros</h3>
+        <p>Se calculan automáticamente durante el entrenamiento; son la salida del proceso de ajuste, no algo que se elija a mano.</p>
+        <div class="taglist">
+          <span class="tag">pesos de una regresión</span>
+          <span class="tag">bias</span>
+          <span class="tag">pesos de una red neuronal</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Hiperparámetros</h3>
+        <p>Se fijan antes de entrenar y controlan cómo aprende el modelo: capacidad, regularización, estrategia de optimización.</p>
+        <div class="taglist">
+          <span class="tag">n_estimators</span>
+          <span class="tag">max_depth</span>
+          <span class="tag">learning_rate</span>
+          <span class="tag">C</span>
+          <span class="tag">kernel</span>
+          <span class="tag">gamma</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GRID SEARCH -->
+  <section id="grid">
+    <p class="section-kicker">Método 1 · exhaustivo</p>
+    <h2>Grid Search</h2>
+    <p class="lede">El enfoque más directo: define una rejilla de valores y evalúa el modelo en cada combinación posible, sin dejar ninguna fuera.</p>
+
+    <div class="method grid-m">
+      <span class="panel-title g">● búsqueda determinista</span>
+      <p style="margin-top:2px;color:var(--ink-soft);">Grid Search recorre el producto cartesiano de los valores propuestos para cada hiperparámetro. Si un parámetro tiene 4 valores candidatos y otro tiene 3, el algoritmo entrena y evalúa las 12 combinaciones resultantes, una por una, y se queda con la de mejor puntuación media en validación cruzada.</p>
+
+      <ol class="steps">
+        <li><span class="step-num">1</span><div><b>Definir la rejilla</b><span>Una lista de valores discretos por cada hiperparámetro a ajustar.</span></div></li>
+        <li><span class="step-num">2</span><div><b>Generar combinaciones</b><span>Se construye el producto cartesiano de todas las listas.</span></div></li>
+        <li><span class="step-num">3</span><div><b>Evaluar cada combinación</b><span>Normalmente con validación cruzada, para no depender de un único reparto de datos.</span></div></li>
+        <li><span class="step-num">4</span><div><b>Elegir la mejor</b><span>Se conserva la combinación con la puntuación media más alta.</span></div></li>
+      </ol>
+
+      <div class="callout">
+        El número de evaluaciones crece de forma exponencial: con <span class="mono-num">d</span> hiperparámetros y <span class="mono-num">n</span> valores cada uno, el total es <span class="mono-num">n^d</span> combinaciones. Por eso Grid Search deja de ser práctico en cuanto el espacio de búsqueda crece un poco.
+      </div>
+
+      <div class="pros-cons">
+        <div class="pc-col">
+          <h4>Ventajas</h4>
+          <ul>
+            <li>Resultado determinista y reproducible</li>
+            <li>Cobertura completa garantizada dentro de la rejilla definida</li>
+            <li>Cada combinación es independiente, fácil de paralelizar</li>
+          </ul>
+        </div>
+        <div class="pc-col">
+          <h4>Desventajas</h4>
+          <ul>
+            <li>Coste exponencial según el número de hiperparámetros</li>
+            <li>Obliga a discretizar parámetros que son continuos</li>
+            <li>Gasta evaluaciones en parámetros que apenas influyen</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="code-block"><span class="c"># scikit-learn: barrido exhaustivo con GridSearchCV</span>
+<span class="k">from</span> sklearn.svm <span class="k">import</span> SVC
+<span class="k">from</span> sklearn.model_selection <span class="k">import</span> GridSearchCV
+
+param_grid = {
+    <span class="s">"C"</span>: [0.1, 1, 10, 100],
+    <span class="s">"gamma"</span>: [1, 0.1, 0.01, 0.001],
+    <span class="s">"kernel"</span>: [<span class="s">"rbf"</span>, <span class="s">"poly"</span>],
+}
+
+buscador = GridSearchCV(
+    SVC(random_state=42),
+    param_grid=param_grid,
+    cv=5,
+    scoring=<span class="s">"accuracy"</span>,
+    n_jobs=-1,
+)
+
+buscador.fit(X_train, y_train)
+<span class="k">print</span>(buscador.best_params_, buscador.best_score_)</div>
+      <p class="code-note">32 combinaciones × 5 folds de validación cruzada = 160 entrenamientos completos.</p>
+    </div>
+  </section>
+
+  <!-- RANDOM SEARCH -->
+  <section id="random">
+    <p class="section-kicker">Método 2 · estocástico</p>
+    <h2>Random Search</h2>
+    <p class="lede">Propuesto por Bergstra y Bengio en 2012 como respuesta al coste de Grid Search: en lugar de recorrer toda la rejilla, muestrea combinaciones al azar de forma que cada iteración explore valores distintos.</p>
+
+    <div class="method random-m">
+      <span class="panel-title r">● búsqueda por muestreo</span>
+      <p style="margin-top:2px;color:var(--ink-soft);">En vez de listas fijas, a cada hiperparámetro se le asigna una distribución de probabilidad. El algoritmo extrae un número fijo de combinaciones (<span class="mono-num">n_iter</span>) y evalúa sólo esas, con el mismo esquema de validación cruzada que Grid Search. La clave es que, en la mayoría de modelos, el rendimiento depende sobre todo de un par de hiperparámetros críticos mientras el resto influye poco — y el muestreo aleatorio cubre esos hiperparámetros críticos con más valores distintos que una rejilla del mismo tamaño.</p>
+
+      <ol class="steps">
+        <li><span class="step-num">1</span><div><b>Definir distribuciones</b><span>Una distribución de probabilidad (o lista) por cada hiperparámetro.</span></div></li>
+        <li><span class="step-num">2</span><div><b>Fijar el presupuesto</b><span>Cuántas combinaciones se van a muestrear, con <span class="mono-num">n_iter</span>.</span></div></li>
+        <li><span class="step-num">3</span><div><b>Muestrear y evaluar</b><span>Se extraen combinaciones al azar y se validan con el mismo esquema de cross-validation.</span></div></li>
+        <li><span class="step-num">4</span><div><b>Elegir la mejor</b><span>Se conserva la combinación con mejor puntuación entre las muestreadas.</span></div></li>
+      </ol>
+
+      <div class="callout">
+        La probabilidad de acertar en la región óptima crece con el número de muestras, no con la dimensión del espacio — por eso Random Search escala mucho mejor que Grid Search cuando hay muchos hiperparámetros en juego.
+      </div>
+
+      <div class="pros-cons">
+        <div class="pc-col">
+          <h4>Ventajas</h4>
+          <ul>
+            <li>Explora un espacio más amplio con el mismo presupuesto</li>
+            <li>Funciona igual de bien con parámetros continuos o discretos</li>
+            <li>Escala razonablemente a espacios de alta dimensión</li>
+          </ul>
+        </div>
+        <div class="pc-col">
+          <h4>Desventajas</h4>
+          <ul>
+            <li>No garantiza encontrar el óptimo global</li>
+            <li>El resultado depende de cómo se definan las distribuciones</li>
+            <li>Sin garantía de convergencia en un número finito de iteraciones</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="code-block"><span class="c"># scikit-learn: muestreo aleatorio con RandomizedSearchCV</span>
+<span class="k">from</span> scipy.stats <span class="k">import</span> loguniform
+<span class="k">from</span> sklearn.model_selection <span class="k">import</span> RandomizedSearchCV
+
+param_dist = {
+    <span class="s">"C"</span>: loguniform(0.1, 100),
+    <span class="s">"gamma"</span>: loguniform(0.001, 1),
+    <span class="s">"kernel"</span>: [<span class="s">"rbf"</span>, <span class="s">"poly"</span>],
+}
+
+buscador = RandomizedSearchCV(
+    SVC(random_state=42),
+    param_distributions=param_dist,
+    n_iter=20,
+    cv=5,
+    scoring=<span class="s">"accuracy"</span>,
+    n_jobs=-1,
+    random_state=42,
+)
+
+buscador.fit(X_train, y_train)
+<span class="k">print</span>(buscador.best_params_, buscador.best_score_)</div>
+      <p class="code-note">20 combinaciones × 5 folds = 100 entrenamientos, muestreando valores continuos reales en vez de una lista fija.</p>
+    </div>
+  </section>
+
+  <!-- COMPARISON TABLE -->
+  <section>
+    <p class="section-kicker">De un vistazo</p>
+    <h2>Comparación directa</h2>
+    <table>
+      <thead>
+        <tr>
+          <th class="th-cell">Criterio</th>
+          <th class="th-cell" style="color:var(--grid);">Grid Search</th>
+          <th class="th-cell" style="color:var(--random);">Random Search</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Cobertura</td><td class="g">Exhaustiva sobre la rejilla definida</td><td class="r">Muestreo, más amplia en cada eje individual</td></tr>
+        <tr><td>Garantía de óptimo</td><td class="g">Sí, dentro de la rejilla</td><td class="r">No garantizada</td></tr>
+        <tr><td>Coste computacional</td><td class="g">Crece exponencialmente (n^d)</td><td class="r">Fijo, lo define n_iter</td></tr>
+        <tr><td>Alta dimensionalidad</td><td class="g">Se vuelve impracticable</td><td class="r">Escala mucho mejor</td></tr>
+        <tr><td>Reproducibilidad</td><td class="g">Totalmente determinista</td><td class="r">Depende de random_state</td></tr>
+        <tr><td>Conviene cuando…</td><td class="g">Pocos hiperparámetros, pocos valores</td><td class="r">Muchos hiperparámetros o poco presupuesto</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- HYBRID -->
+  <section id="hibrido">
+    <p class="section-kicker">Lo mejor de los dos</p>
+    <h2>Estrategia híbrida: coarse-to-fine</h2>
+    <p class="lede">Explorar amplio y luego afinar. En vez de elegir un único método, muchos flujos de trabajo en producción combinan ambos en dos fases.</p>
+
+    <div class="hybrid-flow">
+      <div class="phase">
+        <div class="eyebrow"><span class="dot"></span>Fase 1 · exploración</div>
+        <h4>Random Search sobre todo el espacio</h4>
+        <p>Un barrido rápido y amplio con un presupuesto moderado de iteraciones para localizar la región de hiperparámetros más prometedora.</p>
+      </div>
+      <div class="arrow">→</div>
+      <div class="phase">
+        <div class="eyebrow"><span class="dot"></span>Fase 2 · refinamiento</div>
+        <h4>Grid Search pequeño alrededor del mejor punto</h4>
+        <p>Una rejilla estrecha y densa, centrada sólo en esa región, para afinar el resultado con precisión sin repetir el coste de un barrido completo.</p>
+      </div>
+    </div>
+    <p style="color:var(--ink-soft);margin-top:18px;">El resultado es un ajuste fino comparable al de una rejilla completa, pero con una fracción de su coste computacional — evita semanas de cómputo cuando el espacio de búsqueda es grande.</p>
+  </section>
+
+  <!-- CONCLUSION -->
+  <section style="border-top:none;padding-top:8px;">
+    <div class="conclusion">
+      <p class="section-kicker">En resumen</p>
+      <h2>¿Cuál elegir?</h2>
+      <p>Con el mismo presupuesto de cómputo, Random Search suele alcanzar una capacidad de generalización igual o mejor que Grid Search, sobre todo cuando hay varios hiperparámetros en juego o los recursos disponibles son limitados. Grid Search sigue siendo razonable cuando el espacio de búsqueda es pequeño y se quiere una garantía total de cobertura.</p>
+      <p class="aside">Más allá de estos dos métodos clásicos, herramientas como la optimización bayesiana (por ejemplo, Optuna o scikit-optimize) van un paso más allá: usan los resultados de cada evaluación para decidir qué combinación probar a continuación, en lugar de fijarlas de antemano.</p>
+    </div>
+  </section>
+
+  <footer>
+    <span>© Miguel Rodríguez Asensio.</span>
+   
+  </footer>
+
+</div>
+
+</body>
+</html>
